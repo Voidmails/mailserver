@@ -1,0 +1,27 @@
+# docker-mailserver settings for production. On every deploy they become the container's
+# environment (/opt/voidmails/env/production/mailserver.env on the server).
+# Reference: https://docker-mailserver.github.io/docker-mailserver/latest/config/environment/
+# Hostname, TLS (SSL_TYPE, SSL_DOMAIN) and ports are set in ci-blueprints/servers/docker-compose.yml.
+
+POSTMASTER_ADDRESS: postmaster@voidmails.com
+TZ: Europe/Zurich
+LOG_LEVEL: info
+
+# Rspamd does spam filtering, DKIM signing and SPF/DMARC checks; the older services are off.
+ENABLE_RSPAMD: 1
+ENABLE_OPENDKIM: 0
+ENABLE_OPENDMARC: 0
+ENABLE_POLICYD_SPF: 0
+ENABLE_AMAVIS: 0
+ENABLE_SPAMASSASSIN: 0
+
+# ClamAV needs about 1.5 GB RAM; the server has 3.7 GB for everything.
+ENABLE_CLAMAV: 0
+
+# Bans IPs after repeated failed logins (the compose entry grants NET_ADMIN for this).
+ENABLE_FAIL2BAN: 1
+
+# Users may only send as their own address or their aliases.
+SPOOF_PROTECTION: 1
+# Do not trust other containers on the same networks as local senders.
+PERMIT_DOCKER: none

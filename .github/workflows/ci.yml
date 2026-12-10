@@ -1,0 +1,65 @@
+# Mailserver repo pipeline (from ci-blueprints examples/consumers/mailserver/ci.yml).
+# Pull request: verify the image builds. Release tag vX.Y.Z on main: image :X.Y.Z, deploy to
+# production only (port 25 can be bound once per IP, so there is no staging mailserver).
+# The merge into main deploys nothing. Branch rules: require "ci-ok". Tag ruleset as for the apps.
+name: ci
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    tags: ["v*.*.*"]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    if: github.event_name == 'pull_request'
+    uses: Voidmails/ci-blueprints/.github/workflows/docker-publish.yml@v2
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image-name: mailserver
+      push: false
+
+  ci-ok:
+    if: always() && github.event_name == 'pull_request'
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          [[ " $RESULTS " != *" failure "* && " $RESULTS " != *" cancelled "* ]]
+
+  publish:
+    if: github.event_name == 'push'
+    uses: Voidmails/ci-blueprints/.github/workflows/docker-publish.yml@v2
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image-name: mailserver
+
+  deploy:
+    needs: publish
+    uses: Voidmails/ci-blueprints/.github/workflows/deploy.yml@v2
+    permissions:
+      contents: read
+    with:
+      service: mailserver
+      environment: production
+      image-tag: ${{ needs.publish.outputs.image-tag }}
+    secrets:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
